@@ -60,7 +60,7 @@ def round_sig(value: float, n: int | None, mode: str = "round") -> float:
         try:
             res = float(q)
         except OverflowError:
-            raise DivergenceError("result is large for float")
+            raise DivergenceError("result is too large for float")
         return 0.0 if res == 0.0 else res  # handle -0.0 error 
 
 
@@ -99,33 +99,81 @@ def round_sig(value: float, n: int | None, mode: str = "round") -> float:
 class Machine:
     """Every method returns a float holding an exact n-digit decimal."""
 
+    _CALL = {
+        "exp": math.exp,
+        "sin": math.sin,
+        "cos": math.cos,
+        "tan": math.tan,
+        "ln": math.log,
+        "sqrt": math.sqrt,
+    }
+
     def __init__(self, sig_figs: int | None = None, mode: str = "round"):
-        raise NotImplementedError
+        param_check(sig_figs, mode)
+        self.sig_figs = sig_figs
+        self.mode = mode
 
     def enter(self, value: int | float | Fraction) -> float:
         """Store an input number (literal, constant, initial guess): one rounding."""
-        raise NotImplementedError
+        return round_sig(value, self.sig_figs, self.mode)
 
     def add(self, a: float, b: float) -> float:
-        raise NotImplementedError
+        q_a = to_fraction(a)
+        q_b = to_fraction(b)
+
+        return round_sig(q_a + q_b, self.sig_figs, self.mode)
 
     def sub(self, a: float, b: float) -> float:
-        raise NotImplementedError
+        q_a = to_fraction(a)
+        q_b = to_fraction(b)
+        
+        return round_sig(q_a - q_b, self.sig_figs, self.mode)
 
     def mul(self, a: float, b: float) -> float:
-        raise NotImplementedError
+        q_a = to_fraction(a)
+        q_b = to_fraction(b)
+        
+        return round_sig(q_a * q_b, self.sig_figs, self.mode)
 
     def div(self, a: float, b: float) -> float:
         """Raise ZeroDivisionError when b == 0."""
-        raise NotImplementedError
+        q_a = to_fraction(a)
+        q_b = to_fraction(b)
+
+        if q_b == 0:
+            raise ZeroDivisionError
+        
+        return round_sig(q_a / q_b, self.sig_figs, self.mode)
 
     def pow_int(self, a: float, k: int) -> float:
         """a**k by repeated multiplication from the left, rounding each product.
         k == 0 -> 1; k < 0 -> one rounded reciprocal of a**(-k)."""
-        raise NotImplementedError
+        if k == 0:
+            return self.enter(1)
+
+        if k < 0:
+            reciprocal = self.pow_int(a, -k)
+            return self.div(self.enter(1), reciprocal)
+
+        res = float(to_fraction(a))
+        for _ in range(k - 1):
+            res = self.mul(res, a)
+        return res
+
 
     def call(self, name: str, a: float) -> float:
         """exp, sin, cos, tan, ln, sqrt: computed with `math` in double, then
         rounded once. Let math's ValueError (domain error) propagate; turn
         overflow into DivergenceError."""
-        raise NotImplementedError
+
+        if name not in self._CALL:
+            raise ValueError(f"Unknown function")
+
+        val = float(to_fraction(a)) # For error check
+        
+        try:
+            from_math = self._CALL[name](val)
+        except OverflowError:
+            raise DivergenceError("result is too large")
+
+        return self.enter(from_math)
