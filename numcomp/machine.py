@@ -15,6 +15,26 @@ from .errors import DivergenceError  # noqa: F401  (you will raise it)
 MODES = ("round", "chop")
 MAX_SIG_FIGS = 12
 
+def to_fraction(value: int | float | Fraction) -> Fraction:
+
+    if isinstance(value, bool) or not isinstance(value, (int, float, Fraction)):
+            raise ValueError("value must be of type (int, float, Fraction)")
+
+    if isinstance(value, float): # only float can be inf or nan
+        if math.isnan(value) or math.isinf(value):
+            raise DivergenceError("value is inf or nan")
+        return Fraction(repr(float(value)))
+    return Fraction(value)
+
+
+def param_check(n: int | None, mode: str) -> None:
+
+    if n is not None:
+        if isinstance(n, bool) or not isinstance(n, int) or not (1 <= n <= MAX_SIG_FIGS):
+            raise ValueError(f"n must be an int in [1, {MAX_SIG_FIGS}] or None")
+    if not isinstance(mode, str) or mode not in MODES:
+        raise ValueError("mode must be 'round' or 'chop'")
+
 
 def round_sig(value: float, n: int | None, mode: str = "round") -> float:
     """Round ``value`` to ``n`` significant figures.
@@ -26,30 +46,15 @@ def round_sig(value: float, n: int | None, mode: str = "round") -> float:
     DivergenceError for inf / nan or a result too large for a float.
     """
 
-    # n check
-    if n is not None:
-        if isinstance(n, bool) or not isinstance(n, int) or not (1 <= n <= MAX_SIG_FIGS):
-            raise ValueError(f"n must be an int in [1, {MAX_SIG_FIGS}] or None")
-
-    # mode check:
-    if mode not in MODES:
-        raise ValueError("mode must be round or chop")
-
-    # value check:
-    if isinstance(value, bool) or not isinstance(value, (int, float, Fraction)):
-        raise ValueError("value must be of type (int, float, Fraction)")
-    
-    if isinstance(value, float) and (math.isnan(value) or math.isinf(value)): # only float can be nan or inf
-        raise DivergenceError("value is inf or nan")
+    # n, mode check
+    param_check(n, mode)
 
 
     # the formula to deal with the n digits = 10^(n-1-e) 
     e = 0
 
-    if isinstance(value, float):
-        q = Fraction(repr(float(value)))
-    else:
-        q = Fraction(value)
+    # value check and fraction conversion
+    q = to_fraction(value)
 
     if n is None or q == 0:
         try:
@@ -90,10 +95,6 @@ def round_sig(value: float, n: int | None, mode: str = "round") -> float:
         raise DivergenceError("result is large for float") 
 
     return 0.0 if res == 0.0 else res
-
-        
-
-    
 
 class Machine:
     """Every method returns a float holding an exact n-digit decimal."""
