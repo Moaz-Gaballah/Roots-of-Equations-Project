@@ -28,8 +28,8 @@ def round_sig(value: float, n: int | None, mode: str = "round") -> float:
 
     # n check
     if n is not None:
-        if isinstance(n, bool) or not isinstance(n, int) or not (1 <= n <= 12):
-            raise ValueError("n must be an int in [1, 12] or None")
+        if isinstance(n, bool) or not isinstance(n, int) or not (1 <= n <= MAX_SIG_FIGS):
+            raise ValueError(f"n must be an int in [1, {MAX_SIG_FIGS}] or None")
 
     # mode check:
     if mode not in MODES:
