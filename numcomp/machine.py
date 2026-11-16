@@ -8,6 +8,7 @@ Rules: no `decimal`, no built-in `round()`, no `Fraction.__round__`.
 from __future__ import annotations
 
 from fractions import Fraction
+import math
 
 from .errors import DivergenceError  # noqa: F401  (you will raise it)
 
@@ -24,8 +25,75 @@ def round_sig(value: float, n: int | None, mode: str = "round") -> float:
     validated and the result is never -0.0). Raise ValueError for bad n / mode,
     DivergenceError for inf / nan or a result too large for a float.
     """
-    raise NotImplementedError
 
+    # n check
+    if n is not None:
+        if isinstance(n, bool) or not isinstance(n, int) or not (1 <= n <= 12):
+            raise ValueError("n must be an int in [1, 12] or None")
+
+    # mode check:
+    if mode not in MODES:
+        raise ValueError("mode must be round or chop")
+
+    # value check:
+    if isinstance(value, bool) or not isinstance(value, (int, float, Fraction)):
+        raise ValueError("value must be of type (int, float, Fraction)")
+    
+    if isinstance(value, float) and (math.isnan(value) or math.isinf(value)): # only float can be nan or inf
+        raise DivergenceError("value is inf or nan")
+
+
+    # the formula to deal with the n digits = 10^(n-1-e) 
+    e = 0
+
+    if isinstance(value, float):
+        q = Fraction(repr(float(value)))
+    else:
+        q = Fraction(value)
+
+    if n is None or q == 0:
+        try:
+            res = float(q)
+        except OverflowError:
+            raise DivergenceError("result is large for float")
+        return 0.0 if res == 0.0 else res  # handle -0.0 error 
+
+
+    dummy = abs(q)
+
+    if dummy >= 10:
+        while dummy >= 10:
+            e +=1
+            dummy /= 10
+    elif dummy < 1:
+        while dummy < 1:
+            e -=1
+            dummy *= 10
+
+    multiplier = Fraction(10) ** (n - 1 - e) 
+
+    shifted = abs(q) * multiplier  
+    decimal_part = shifted % 1
+    whole = int(shifted)  # the whole number 
+
+    if decimal_part >= Fraction(1, 2) and mode == "round":
+        whole += 1
+
+    output = Fraction(whole) / multiplier
+
+    if q < 0:
+        output = -output
+
+    try:
+        res = float(output)
+    except OverflowError:
+        raise DivergenceError("result is large for float") 
+
+    return 0.0 if res == 0.0 else res
+
+        
+
+    
 
 class Machine:
     """Every method returns a float holding an exact n-digit decimal."""
