@@ -293,4 +293,101 @@ def modified_newton(f, x0, *, sig_figs=None, mode="round", eps=None, max_iter=50
 
 def secant(f, x0, x1, *, sig_figs=None, mode="round", eps=None, max_iter=50, true_root=None) -> RootResult:
     """x_{i+1} = x_i - (f(x_i) * (x_{i-1} - x_i)) / (f(x_{i-1}) - f(x_i))."""
-    raise NotImplementedError
+    t0 = time.perf_counter()
+    m, eps_val = _validate(sig_figs, mode, eps, max_iter, true_root)
+    expr = f if isinstance(f, Expression) else parse(f)
+
+    _check_finite_real(x0, "x0")
+    _check_finite_real(x1, "x1")
+    x_prev = m.enter(x0)
+    x = m.enter(x1)
+
+    f_prev = expr.evaluate(m, x_prev)
+    f_x = expr.evaluate(m, x)
+
+    if f_x == 0:
+        return RootResult(
+            method="secant",
+            root=x,
+            iterations=0,
+            ea=None,
+            estimated_sig_figs=None,
+            true_sig_figs=_true_sig_figs(x, true_root, sig_figs),
+            stop_reason="computed_zero",
+            residual=0.0,
+            steps=[],
+            time_s=time.perf_counter() - t0,
+        )
+    if f_prev == 0:
+        return RootResult(
+            method="secant",
+            root=x_prev,
+            iterations=0,
+            ea=None,
+            estimated_sig_figs=None,
+            true_sig_figs=_true_sig_figs(x_prev, true_root, sig_figs),
+            stop_reason="computed_zero",
+            residual=0.0,
+            steps=[],
+            time_s=time.perf_counter() - t0,
+        )
+
+    steps: list[dict] = []
+    x_next = x
+    f_next = f_x
+    ea = None
+    stop_reason: StopReason = "max_iter"
+
+    try:
+        for i in range(1, max_iter + 1):
+            denominator = m.sub(f_prev, f_x)
+            if denominator == 0:
+                raise ZeroDerivativeError(
+                    f"f(x_prev) = f(x) = {f_x}: the secant is horizontal"
+                )
+
+            difference = m.sub(x_prev, x)
+            numerator = m.mul(f_x, difference)
+            x_next = m.sub(x, m.div(numerator, denominator))
+            f_next = expr.evaluate(m, x_next)
+            ea = _relative_error(x_next, x)
+
+            steps.append({
+                "i": i,
+                "x_prev": x_prev,
+                "x": x,
+                "f_prev": f_prev,
+                "f_x": f_x,
+                "x_next": x_next,
+                "ea": ea,
+            })
+
+            if f_next == 0:
+                stop_reason = "computed_zero"
+                break
+            if x_next == x:
+                stop_reason = "stagnated"
+                break
+            if ea is not None and ea <= eps_val:
+                stop_reason = "tolerance"
+                break
+
+            x_prev, f_prev = x, f_x
+            x, f_x = x_next, f_next
+
+    except NumCompError as exc:
+        exc.steps = steps
+        raise
+
+    return RootResult(
+        method="secant",
+        root=x_next,
+        iterations=len(steps),
+        ea=ea,
+        estimated_sig_figs=None if stop_reason == "stagnated" else _digits(ea, sig_figs),
+        true_sig_figs=_true_sig_figs(x_next, true_root, sig_figs),
+        stop_reason=stop_reason,
+        residual=0.0 if stop_reason == "computed_zero" else f_next,
+        steps=steps,
+        time_s=time.perf_counter() - t0,
+    )
