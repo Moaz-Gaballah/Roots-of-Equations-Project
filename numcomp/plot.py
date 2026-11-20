@@ -3,10 +3,9 @@
 Use matplotlib (numpy is allowed here). Not autograded; the figures go in your report.
 """
 
-
+from __future__ import annotations
 import numpy as np
 import matplotlib.pyplot as plt
-from __future__ import annotations
 
 from pathlib import Path
 
