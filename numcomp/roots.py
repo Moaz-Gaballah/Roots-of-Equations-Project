@@ -106,12 +106,207 @@ def _true_sig_figs(root, true_root, sig_figs) -> int | None:
 
 def bisection(f, xl, xu, *, sig_figs=None, mode="round", eps=None, max_iter=50, true_root=None) -> RootResult:
     """xr = (xl + xu) / 2."""
-    raise NotImplementedError
+    t0 = time.perf_counter()
+    m, eps_val = _validate(sig_figs, mode, eps, max_iter, true_root)
+    expr = f if isinstance(f, Expression) else parse(f)
+
+    _check_finite_real(xl, "xl")
+    _check_finite_real(xu, "xu")
+    xl = m.enter(xl)
+    xu = m.enter(xu)
+
+    if xu <= xl:
+        raise ValueError("xl must be < xu")
+    
+    f_xl = expr.evaluate(m, xl)
+    f_xu = expr.evaluate(m, xu)
+
+    if f_xl == 0:
+        return RootResult(
+            method="bisection",
+            root=xl,
+            iterations=0,
+            ea=None,
+            estimated_sig_figs=None,
+            true_sig_figs=_true_sig_figs(xl, true_root, sig_figs),
+            stop_reason="computed_zero",
+            residual=0.0,
+            steps=[],
+            time_s=time.perf_counter() - t0,
+        )
+    if f_xu == 0:
+        return RootResult(
+            method="bisection",
+            root=xu,
+            iterations=0,
+            ea=None,
+            estimated_sig_figs=None,
+            true_sig_figs=_true_sig_figs(xu, true_root, sig_figs),
+            stop_reason="computed_zero",
+            residual=0.0,
+            steps=[],
+            time_s=time.perf_counter() - t0,
+        )
+    
+    if (f_xl>0) == (f_xu>0):
+        raise BracketError("f(xl) and f(xu) have the same sign")
+    
+    steps : list[dict] = [] 
+    xr_old=None
+    xr = xl
+    f_xr = f_xl
+    ea = None
+    stop_reason : StopReason = "max_iter" 
+
+    try:
+        for i in range(1, max_iter+1):
+
+            xr=m.div(m.add(xl,xu),m.enter(2))
+            f_xr=expr.evaluate(m,xr)
+            ea=_relative_error(xr, xr_old)
+            steps.append(
+                {
+                    "i": i,
+                    "xl": xl,
+                    "f_xl": f_xl,
+                    "xu": xu,
+                    "f_xu": f_xu,
+                    "xr": xr,
+                    "f_xr": f_xr,
+                    "ea": ea,
+                }
+            )
+            if f_xr == 0.0:
+                stop_reason = "computed_zero"
+                break 
+            if not(xl<xr<xu):
+                stop_reason = "stagnated"
+                break
+            if ea is not None and ea <= eps_val:
+                stop_reason = "tolerance"
+                break  
+            if (f_xl > 0) != (f_xr > 0):
+                xu, f_xu= xr, f_xr
+            else:
+                xl, f_xl= xr, f_xr
+            xr_old=xr
+    except NumCompError as exc:
+        exc.steps = steps
+        raise    
+    return RootResult(
+        method="bisection",
+        root=xr,
+        iterations=len(steps),
+        ea=ea,
+        estimated_sig_figs=None if stop_reason == "stagnated" else _digits(ea, sig_figs),
+        true_sig_figs=_true_sig_figs(xr, true_root, sig_figs),
+        stop_reason=stop_reason,
+        residual=0.0 if stop_reason == "computed_zero" else f_xr,
+        steps=steps,
+        time_s=time.perf_counter() - t0,
+    )
 
 
 def false_position(f, xl, xu, *, sig_figs=None, mode="round", eps=None, max_iter=50, true_root=None) -> RootResult:
     """xr = xu - (f(xu) * (xl - xu)) / (f(xl) - f(xu))."""
-    raise NotImplementedError
+    t0 = time.perf_counter()
+    m, eps_val = _validate(sig_figs, mode, eps, max_iter, true_root)
+    expr = f if isinstance(f, Expression) else parse(f)
+
+    _check_finite_real(xl, "xl")
+    _check_finite_real(xu, "xu")
+    xl = m.enter(xl)
+    xu = m.enter(xu)
+
+    if xu <= xl:
+        raise ValueError("xl must be < xu")
+    
+    f_xl = expr.evaluate(m, xl)
+    f_xu = expr.evaluate(m, xu)
+
+    if f_xl == 0:
+        return RootResult(
+            method="false_position",
+            root=xl,
+            iterations=0,
+            ea=None,
+            estimated_sig_figs=None,
+            true_sig_figs=_true_sig_figs(xl, true_root, sig_figs),
+            stop_reason="computed_zero",
+            residual=0.0,
+            steps=[],
+            time_s=time.perf_counter() - t0,
+        )
+    if f_xu == 0:
+        return RootResult(
+            method="false_position",
+            root=xu,
+            iterations=0,
+            ea=None,
+            estimated_sig_figs=None,
+            true_sig_figs=_true_sig_figs(xu, true_root, sig_figs),
+            stop_reason="computed_zero",
+            residual=0.0,
+            steps=[],
+            time_s=time.perf_counter() - t0,
+        )
+    
+    if (f_xl>0) == (f_xu>0):
+        raise BracketError("f(xl) and f(xu) have the same sign")
+    
+    steps : list[dict] = [] 
+    xr_old=None
+    xr = xl
+    f_xr = f_xl
+    ea = None
+    stop_reason : StopReason = "max_iter" 
+
+    try:
+        for i in range(1, max_iter+1):
+            xr=m.sub(xu,m.div(m.mul(f_xu, m.sub(xl,xu)),m.sub(f_xl,f_xu)))
+            f_xr=expr.evaluate(m,xr)
+            ea=_relative_error(xr, xr_old)
+            steps.append(
+                {
+                    "i": i,
+                    "xl": xl,
+                    "f_xl": f_xl,
+                    "xu": xu,
+                    "f_xu": f_xu,
+                    "xr": xr,
+                    "f_xr": f_xr,
+                    "ea": ea,
+                }
+            )
+            if f_xr == 0.0:
+                stop_reason = "computed_zero"
+                break 
+            if not(xl<xr<xu):
+                stop_reason = "stagnated"
+                break
+            if ea is not None and ea <= eps_val:
+                stop_reason = "tolerance"
+                break  
+            if (f_xl > 0) != (f_xr > 0):
+                xu, f_xu= xr, f_xr
+            else:
+                xl, f_xl= xr, f_xr
+            xr_old=xr
+    except NumCompError as exc:
+        exc.steps = steps
+        raise    
+    return RootResult(
+        method="false_position",
+        root=xr,
+        iterations=len(steps),
+        ea=ea,
+        estimated_sig_figs=None if stop_reason == "stagnated" else _digits(ea, sig_figs),
+        true_sig_figs=_true_sig_figs(xr, true_root, sig_figs),
+        stop_reason=stop_reason,
+        residual=0.0 if stop_reason == "computed_zero" else f_xr,
+        steps=steps,
+        time_s=time.perf_counter() - t0,
+    )
 
 
 def fixed_point(g, x0, *, sig_figs=None, mode="round", eps=None, max_iter=50, true_root=None) -> RootResult:
