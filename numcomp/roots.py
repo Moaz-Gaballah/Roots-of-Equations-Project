@@ -311,7 +311,69 @@ def false_position(f, xl, xu, *, sig_figs=None, mode="round", eps=None, max_iter
 
 def fixed_point(g, x0, *, sig_figs=None, mode="round", eps=None, max_iter=50, true_root=None) -> RootResult:
     """x_{i+1} = g(x_i)."""
-    raise NotImplementedError
+    t0 = time.perf_counter()
+    m, eps_val = _validate(sig_figs, mode, eps, max_iter, true_root)
+    expr = g if isinstance(g, Expression) else parse(g)
+
+    _check_finite_real(x0, "x0")
+    x = m.enter(x0)
+
+    try:
+        g_prime_x0 = expr.derivative(1).evaluate(m, x)
+    except NumCompError:
+        g_prime_x0 = None
+    
+    steps: list[dict] = []
+    stop_reason: StopReason = "max_iter"
+
+    try:
+        for i in range(1, max_iter + 1):
+            g_x = expr.evaluate(m, x)
+            ea = _relative_error(g_x, x)
+            steps.append(
+                {
+                    "i": i,
+                    "x": x,
+                    "g_x": g_x,
+                    "ea": ea
+                }
+            )
+
+
+            if x == g_x:
+                stop_reason = "computed_zero"
+                break
+            if ea is not None and ea <= eps_val:
+                stop_reason = "tolerance"
+                break
+
+            x = g_x
+
+        x = g_x
+        try:
+            residual = 0.0 if stop_reason == "computed_zero" else m.sub(expr.evaluate(m, x), x)
+        except NumCompError:
+            residual = math.nan
+        
+        
+    except NumCompError as exc:
+        exc.steps = steps
+        raise
+
+    return RootResult(
+        method="fixed_point",
+        root=x,
+        iterations=len(steps),
+        ea=ea,
+        estimated_sig_figs=_digits(ea, sig_figs),
+        true_sig_figs=_true_sig_figs(x, true_root, sig_figs),
+        stop_reason=stop_reason,
+        residual=residual,
+        steps=steps,
+        time_s=time.perf_counter() - t0,
+        g_prime_x0=g_prime_x0
+    )
+    
 
 
 def newton(f, x0, *, sig_figs=None, mode="round", eps=None, max_iter=50, true_root=None) -> RootResult:
