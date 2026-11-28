@@ -118,36 +118,93 @@ class Machine:
         return round_sig(value, self.sig_figs, self.mode)
 
     def add(self, a: float, b: float) -> float:
+
         q_a = to_fraction(a)
         q_b = to_fraction(b)
+
+        if self.sig_figs is None:
+            try:
+                x = float(q_a)
+                y = float(q_b)
+            except OverflowError:
+                raise DivergenceError("operand too large for float")
+            r = x + y
+            if math.isinf(r) or math.isnan(r):
+                raise DivergenceError("result is inf or nan")
+            return 0.0 if r == 0.0 else r
 
         return round_sig(q_a + q_b, self.sig_figs, self.mode)
 
     def sub(self, a: float, b: float) -> float:
+
         q_a = to_fraction(a)
         q_b = to_fraction(b)
+
+        if self.sig_figs is None:
+            try:
+                x = float(q_a)
+                y = float(q_b)
+            except OverflowError:
+                raise DivergenceError("operand too large for float")
+            r = x - y
+            if math.isinf(r) or math.isnan(r):
+                raise DivergenceError("result is inf or nan")
+            return 0.0 if r == 0.0 else r
+        
         
         return round_sig(q_a - q_b, self.sig_figs, self.mode)
 
     def mul(self, a: float, b: float) -> float:
+
         q_a = to_fraction(a)
         q_b = to_fraction(b)
+
+        if self.sig_figs is None:
+            try:
+                x = float(q_a)
+                y = float(q_b)
+            except OverflowError:
+                raise DivergenceError("operand too large for float")
+            
+            r = x * y
+            if math.isinf(r) or math.isnan(r):
+                raise DivergenceError("result is inf or nan")
+            return 0.0 if r == 0.0 else r
+        
         
         return round_sig(q_a * q_b, self.sig_figs, self.mode)
 
     def div(self, a: float, b: float) -> float:
         """Raise ZeroDivisionError when b == 0."""
+
         q_a = to_fraction(a)
         q_b = to_fraction(b)
 
         if q_b == 0:
             raise ZeroDivisionError
         
+        if self.sig_figs is None:
+            try:
+                x = float(q_a)
+                y = float(q_b)
+            except OverflowError:
+                raise DivergenceError("operand too large for float")
+            r = x / y
+            if math.isinf(r) or math.isnan(r):
+                raise DivergenceError("result is inf or nan")
+            return 0.0 if r == 0.0 else r
+
+        
         return round_sig(q_a / q_b, self.sig_figs, self.mode)
 
     def pow_int(self, a: float, k: int) -> float:
         """a**k by repeated multiplication from the left, rounding each product.
         k == 0 -> 1; k < 0 -> one rounded reciprocal of a**(-k)."""
+        if isinstance(k, bool) or not isinstance(k, int):
+            raise ValueError("k must be an int")
+
+        q = to_fraction(a)
+
         if k == 0:
             return self.enter(1)
 
@@ -155,7 +212,11 @@ class Machine:
             reciprocal = self.pow_int(a, -k)
             return self.div(self.enter(1), reciprocal)
 
-        res = float(to_fraction(a))
+        try:
+            res = float(q)
+        except OverflowError:
+            raise DivergenceError("a is too large for a float")
+
         for _ in range(k - 1):
             res = self.mul(res, a)
         return res
@@ -169,7 +230,11 @@ class Machine:
         if name not in self._CALL:
             raise ValueError(f"Unknown function")
 
-        val = float(to_fraction(a)) # For error check
+
+        try:
+            val = float(to_fraction(a))
+        except OverflowError:
+            raise DivergenceError("argument too large for float")
         
         try:
             from_math = self._CALL[name](val)
